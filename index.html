@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Bernis Training</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#17389b">
+<meta name="apple-mobile-web-app-title" content="Bernis"><link rel="manifest" href="app.webmanifest"><link rel="icon" href="symbol.png"><link rel="apple-touch-icon" href="symbol.png">
+<style>@font-face{font-family:Rubik;src:url(rubik.woff2) format('woff2');font-weight:300 900;font-display:swap}</style><style id="css"></style>
+<style id="tor-css">*{box-sizing:border-box}body{margin:0;font:17px/1.5 Rubik,system-ui,sans-serif;background:#17389b;color:#fff}#tor{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;max-width:420px;margin:auto;padding:28px 22px}#tor h1{font-size:40px;line-height:1.05;margin:0 0 10px;font-weight:800}#tor p{margin:0 0 22px}#tor label{display:block;font-weight:500}#tor input[type=password],#tor input[type=text]{width:100%;font:inherit;padding:14px;margin:6px 0 14px;border:0;border-radius:12px;color:#14193a;background:#fff}#tor .m{display:flex;gap:10px;align-items:center;font-weight:400;margin-bottom:12px;min-height:32px}#tor .m input{width:22px;height:22px;margin:0}#tor button{width:100%;font:inherit;font-weight:700;padding:15px;border:0;border-radius:12px;background:#ffd02e;color:#14193a;cursor:pointer}#tor button:disabled{opacity:.6}#tor :focus-visible{outline:3px solid #ffd02e;outline-offset:3px}#tor #f{min-height:26px;margin:14px 0 0;font-weight:600;color:#ffd02e}</style></head>
+<body><form id="tor"><h1>Bernis Training</h1><p>Für das Trainerteam.</p><label>Passwort<input id="pw" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required></label><label class="m"><input id="zeig" type="checkbox">Passwort anzeigen</label><label class="m"><input id="merk" type="checkbox">Auf diesem Handy angemeldet bleiben</label><button>Öffnen</button><p id="f" role="alert"></p></form>
+<script>
+{
+const $=i=>document.getElementById(i), un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), b64=a=>{let s='';for(let i=0;i<a.length;i+=32768)s+=String.fromCharCode(...a.subarray(i,i+32768));return btoa(s)};
+const lager={hol:k=>{try{return localStorage.getItem(k)}catch{return null}},setz:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
+const teil=location.pathname.split('/').filter(Boolean)[0]||'', REPO=location.hostname.split('.')[0]+'/'+teil, API='https://api.github.com/repos/'+REPO+'/contents/inhalt.json';
+const strom=async(a,s)=>new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(s)).arrayBuffer());
+let datei,schluessel,inhalt;
+const ableiten=async(p,f)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:un(f.salt),iterations:f.iter},await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+const laden=async()=>{const r=await fetch('inhalt.json',{cache:'no-cache'});if(!r.ok)throw Error('netz');return r.json()};
+async function oeffnen(p){datei=await laden();let k,roh;try{k=await ableiten(p,datei);roh=await crypto.subtle.decrypt({name:'AES-GCM',iv:un(datei.iv)},k,un(datei.daten))}catch{throw Error('passwort')}
+  schluessel=k;inhalt=JSON.parse(new TextDecoder().decode(await strom(roh,new DecompressionStream('gzip'))));zeigen()}
+function zeigen(){$('tor').remove();$('tor-css').remove();$('css').textContent=inhalt.css;document.body.insertAdjacentHTML('beforeend',inhalt.body);
+  for(const[i,o]of[['next',inhalt.next],['state',inhalt.state]]){const s=document.createElement('script');s.type='application/json';s.id=i;s.textContent=JSON.stringify(o);document.body.append(s)}
+  self.__dateien=inhalt.dateien.map(d=>({...d,bytes:un(d.b64)}));
+  const s=document.createElement('script');s.id='app';s.textContent=inhalt.app;document.body.append(s)}
+/* Speichern: nur mit eigenem GitHub-Schlüssel, der auf diesem Gerät bleibt */
+const kopf=t=>({Authorization:'Bearer '+t,Accept:'application/vnd.github+json'});
+self.__schluessel=t=>{if(t===null)lager.setz('bernis-gh',null);return lager.hol('bernis-gh')};
+self.__pruefen=async t=>{try{const r=await fetch('https://api.github.com/repos/'+REPO,{headers:kopf(t)});if(!r.ok||!(await r.json()).permissions?.push)return false;lager.setz('bernis-gh',t);return true}catch{return false}};
+self.__abmelden=()=>{lager.setz('bernis-pw',null);lager.setz('bernis-gh',null);location.hash='';location.reload()};
+self.__speichern=async neu=>{const t=self.__schluessel(),da=await fetch(API,{headers:kopf(t),cache:'no-store'});if(!da.ok)throw Error('netz');const m=await da.json();
+  /* hat jemand anderes inzwischen gespeichert? */
+  const stand=m.content?JSON.parse(atob(m.content.replace(/\s/g,''))):null;if(stand&&stand.iv!=datei.iv)throw Error('conflict');
+  const iv=crypto.getRandomValues(new Uint8Array(12)),roh=await strom(new TextEncoder().encode(JSON.stringify({...inhalt,...neu})),new CompressionStream('gzip')),daten=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},schluessel,roh));
+  const text=JSON.stringify({salt:datei.salt,iter:datei.iter,iv:b64(iv),daten:b64(daten)}),r=await fetch(API,{method:'PUT',headers:kopf(t),body:JSON.stringify({message:'Plan geändert',content:btoa(text),sha:m.sha})});if(!r.ok)throw Error(r.status==409?'conflict':'netz');
+  const warte=Date.now()+12e4;while(Date.now()<warte){await new Promise(f=>setTimeout(f,4000));try{if((await laden()).iv==b64(iv))return}catch{}}};
+const los=async(p,still)=>{const b=document.querySelector('#tor button');b.disabled=true;$('f').textContent=still?'Einen Moment …':'Wird geöffnet …';try{await oeffnen(p);return true}catch(e){b.disabled=false;$('f').textContent=e.message=='passwort'?(still?'Bitte gib das Passwort neu ein.':'Das Passwort stimmt nicht.'):'Keine Verbindung. Versuche es noch einmal.';if(e.message=='passwort')lager.setz('bernis-pw',null);return false}};
+$('zeig').onchange=e=>$('pw').type=e.target.checked?'text':'password';
+$('tor').onsubmit=async e=>{e.preventDefault();const p=$('pw').value.trim().toLowerCase(),m=$('merk').checked;if(await los(p)&&m)lager.setz('bernis-pw',p)};
+const alt=lager.hol('bernis-pw');if(alt)los(alt,true);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script></body></html>
